@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <h1>Custom MSE</h1>
+
+    <div>
+      <h2>Select a video</h2>
+      <label for="file-input-1">Choose a video file 1</label>
+      <input type="file" id="file-input-1" accept=".mp4" />
+      <label for="file-input-2">Choose a video file 2</label>
+      <input type="file" id="file-input-2" accept=".mp4" />
+    </div>
+
+    <div>
+      <h2>Controls</h2>
+      <button id="btn-play">Play</button>
+    </div>
+
+    <div>
+      <h2>Player</h2>
+      <video id="video" controls autoplay width="640" height="360"></video>
+    </div>
+  </body>
+  <script>
+    console.log("javascript started");
+    const fileInput1 = document.getElementById("file-input-1");
+    const fileInput2 = document.getElementById("file-input-2");
+    const btnPlay = document.getElementById("btn-play");
+    const video = document.getElementById("video");
+
+    let files = [];
+    let sourceBuffer = null;
+    let mediaSource = null;
+    let objectUrl = null;
+
+    const initMediaSource = (next) => {
+      mediaSource = new MediaSource();
+      objectUrl = URL.createObjectURL(mediaSource);
+      video.src = objectUrl;
+
+      mediaSource.addEventListener("sourceopen", () => {
+        console.log("MediaSource opened");
+        next();
+      });
+
+      mediaSource.addEventListener("sourceended", () => {
+        console.log("MediaSource ended");
+      });
+
+      mediaSource.addEventListener("sourceclose", () => {
+        console.log("MediaSource closed");
+      });
+    };
+
+    const addSourceBuffer = () => {
+      const mimeType = 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"';
+      sourceBuffer = mediaSource.addSourceBuffer(mimeType);
+
+      sourceBuffer.addEventListener("updateend", () => {
+        console.log("source buffer updated");
+        if (mediaSource.readyState === "open") {
+          mediaSource.endOfStream();
+        }
+      });
+    };
+
+    btnPlay.addEventListener("click", () => {
+      const reader = new FileReader();
+
+      reader.onload = function (e) {
+        console.log("Chunk loaded");
+        const chunk = e.target.result;
+        sourceBuffer.appendBuffer(chunk);
+      };
+
+      initMediaSource(addSourceBuffer);
+
+      reader.readAsArrayBuffer(files[0]);
+    });
+
+    fileInput1.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      console.log("loaded file 1");
+      files.push(file);
+    });
+
+    fileInput2.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      console.log("loaded file 2");
+      files.push(file);
+    });
+
+    video.addEventListener("ended", () => {
+      console.log("video ended");
+    });
+
+    video.addEventListener("waiting", () => {
+      console.log("video waiting");
+
+      const reader = new FileReader();
+      reader.readAsArrayBuffer(files[1]);
+
+      reader.onload = function (e) {
+        console.log("Chunk loaded");
+        const chunk = e.target.result;
+        sourceBuffer.appendBuffer(chunk);
+      };
+
+      reader.readAsArrayBuffer(files[0]);
+    });
+  </script>
+</html>

@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MSE Concept Player for Junior Devs</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      /* Custom scrollbar for the log window */
+      .log-window::-webkit-scrollbar {
+        width: 8px;
+      }
+      .log-window::-webkit-scrollbar-track {
+        background: #1e293b;
+      }
+      .log-window::-webkit-scrollbar-thumb {
+        background: #475569;
+        border-radius: 4px;
+      }
+      .log-window::-webkit-scrollbar-thumb:hover {
+        background: #64748b;
+      }
+
+      .step-active {
+        border-left: 4px solid #3b82f6;
+        background-color: rgba(59, 130, 246, 0.1);
+      }
+    </style>
+  </head>
+  <body class="bg-gray-900 text-gray-100 font-sans min-h-screen p-4 md:p-8">
+    <!-- Header -->
+    <header class="max-w-6xl mx-auto mb-8">
+      <h1 class="text-3xl font-bold text-blue-400 mb-2">
+        Media Source Extensions (MSE) Lab
+      </h1>
+      <p class="text-gray-400">
+        A visual debugger to understand how streaming video works under the
+        hood.
+      </p>
+    </header>
+
+    <main class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <!-- Left Column: Player & Controls -->
+      <div class="space-y-6">
+        <!-- Video Player Container -->
+        <div
+          class="bg-black rounded-lg overflow-hidden border border-gray-700 shadow-2xl relative aspect-video flex items-center justify-center"
+        >
+          <video
+            id="myVideo"
+            controls
+            class="w-full h-full object-contain z-10"
+          ></video>
+          <div
+            class="absolute inset-0 flex items-center justify-center text-gray-700 pointer-events-none"
+          >
+            <span id="video-placeholder">Video Element Ready</span>
+          </div>
+        </div>
+
+        <!-- Visualization of the Buffer -->
+        <div class="bg-gray-800 p-4 rounded-lg border border-gray-700">
+          <h3 class="text-sm font-semibold text-gray-400 mb-2">
+            BUFFER VISUALIZATION
+          </h3>
+          <div
+            class="h-8 bg-gray-900 rounded-full overflow-hidden relative border border-gray-700"
+            id="buffer-track"
+          >
+            <!-- Javascript will inject colored divs here to represent buffered ranges -->
+            <div
+              class="absolute inset-0 flex items-center justify-center text-xs text-gray-600"
+            >
+              No Data Buffered
+            </div>
+          </div>
+          <div class="flex justify-between text-xs text-gray-500 mt-1">
+            <span id="current-time-display">0.0s</span>
+            <span id="video-duration">--s</span>
+          </div>
+        </div>
+
+        <!-- Control Panel -->
+        <div
+          class="bg-gray-800 p-6 rounded-lg border border-gray-700 space-y-4"
+        >
+          <h2
+            class="text-xl font-bold text-white mb-4 border-b border-gray-700 pb-2"
+          >
+            Control API
+          </h2>
+
+          <!-- Step 1 -->
+          <div class="step-box p-3 rounded transition-all" id="step1-box">
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-blue-400 font-mono text-sm"
+                >Step 1: Initialization</span
+              >
+            </div>
+            <button
+              id="btn-init"
+              class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded focus:outline-none transition"
+            >
+              1. Create MediaSource & Attach
+            </button>
+            <p class="text-xs text-gray-400 mt-2">
+              Creates a virtual source and attaches it to the video tag via
+              <code>URL.createObjectURL</code>.
+            </p>
+          </div>
+
+          <!-- Step 2 -->
+          <div
+            class="step-box p-3 rounded transition-all opacity-50"
+            id="step2-box"
+          >
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-blue-400 font-mono text-sm"
+                >Step 2: Source Buffer</span
+              >
+            </div>
+            <div class="flex gap-2">
+              <input
+                type="text"
+                id="mime-input"
+                value='video/mp4; codecs="avc1.42E01E, mp4a.40.2"'
+                class="bg-gray-900 border border-gray-600 text-xs text-gray-300 rounded p-2 flex-1 font-mono"
+                placeholder="MIME Type"
+              />
+              <button
+                id="btn-add-sb"
+                disabled
+                class="bg-purple-600 hover:bg-purple-700 disabled:bg-gray-600 text-white font-bold py-2 px-4 rounded text-sm"
+              >
+                2. Add SourceBuffer
+              </button>
+            </div>
+            <p class="text-xs text-gray-400 mt-2">
+              Tells the browser exactly what format (Codecs) we are about to
+              feed it.
+            </p>
+          </div>
+
+          <!-- Step 3 -->
+          <div
+            class="step-box p-3 rounded transition-all opacity-50"
+            id="step3-box"
+          >
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-blue-400 font-mono text-sm"
+                >Step 3: Append Data</span
+              >
+            </div>
+
+            <!-- File Input for Real Testing -->
+            <div class="mb-3">
+              <label class="block text-xs text-gray-300 mb-1"
+                >Option A: Upload Fragmented MP4 (Real)</label
+              >
+              <input
+                type="file"
+                id="file-input"
+                accept=".mp4"
+                disabled
+                class="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-green-600 file:text-white hover:file:bg-green-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+              />
+            </div>
+
+            <!-- Simulation Button -->
+            <div>
+              <label class="block text-xs text-gray-300 mb-1"
+                >Option B: Simulate (Learning)</label
+              >
+              <button
+                id="btn-simulate"
+                disabled
+                class="w-full bg-gray-700 hover:bg-gray-600 disabled:opacity-50 text-white font-bold py-2 px-4 rounded border border-gray-500 border-dashed"
+              >
+                Simulate Append (No Video)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Console & Explanations -->
+      <div class="flex flex-col h-full space-y-6">
+        <!-- Interactive Console -->
+        <div
+          class="flex-1 bg-[#0f172a] rounded-lg border border-gray-700 flex flex-col overflow-hidden shadow-inner"
+        >
+          <div
+            class="bg-gray-800 px-4 py-2 border-b border-gray-700 flex justify-between items-center"
+          >
+            <span class="text-xs font-mono text-green-400"
+              >Console / Events</span
+            >
+            <button
+              onclick="clearLog()"
+              class="text-xs text-gray-400 hover:text-white underline"
+            >
+              Clear
+            </button>
+          </div>
+          <div
+            id="log-window"
+            class="log-window flex-1 p-4 font-mono text-sm overflow-y-auto space-y-2 h-[500px]"
+          >
+            <div class="text-gray-500 italic">Waiting for interaction...</div>
+          </div>
+        </div>
+
+        <!-- Theory Box -->
+        <div
+          class="bg-yellow-900/20 border border-yellow-700/50 p-4 rounded-lg"
+        >
+          <h4 class="text-yellow-500 font-bold mb-2 text-sm">
+            ⚠️ Important: The File Format
+          </h4>
+          <p class="text-xs text-yellow-200/80 mb-2">
+            Standard MP4 files (like from a phone) will
+            <strong>NOT</strong> work with MSE. The video file must be
+            "Fragmented". The metadata (moov atom) must be moved to the front,
+            and the data split into chunks.
+          </p>
+          <div
+            class="bg-black/50 p-2 rounded text-xs font-mono text-gray-300 select-all"
+          >
+            ffmpeg -i input.mp4 -movflags
+            frag_keyframe+empty_moov+default_base_moof -c:v copy -c:a copy
+            fragmented.mp4
+          </div>
+          <p class="text-[10px] text-gray-500 mt-2">
+            Run this command on your machine to create a valid test file for
+            "Option A".
+          </p>
+        </div>
+      </div>
+    </main>
+
+    <script>
+      // --- 1. Variables & Elements ---
+      const video = document.getElementById("myVideo");
+      const logWindow = document.getElementById("log-window");
+      const bufferTrack = document.getElementById("buffer-track");
+      const currentTimeDisplay = document.getElementById(
+        "current-time-display"
+      );
+
+      let mediaSource = null;
+      let sourceBuffer = null;
+      let objectUrl = null;
+
+      // --- 2. Logger Utility ---
+      function log(message, type = "info") {
+        const date = new Date().toLocaleTimeString();
+        const el = document.createElement("div");
+
+        let colorClass = "text-gray-300";
+        if (type === "success") colorClass = "text-green-400";
+        if (type === "error") colorClass = "text-red-400";
+        if (type === "event") colorClass = "text-blue-400";
+        if (type === "warn") colorClass = "text-yellow-400";
+
+        el.innerHTML = `<span class="text-gray-600 select-none">[${date}]</span> <span class="${colorClass}">${message}</span>`;
+
+        // Remove initial placeholder
+        if (logWindow.children[0]?.classList.contains("italic")) {
+          logWindow.innerHTML = "";
+        }
+
+        logWindow.appendChild(el);
+        logWindow.scrollTop = logWindow.scrollHeight;
+      }
+
+      function clearLog() {
+        logWindow.innerHTML =
+          '<div class="text-gray-500 italic">Log cleared.</div>';
+      }
+
+      // --- 3. Step 1: Initialize MediaSource ---
+      document.getElementById("btn-init").addEventListener("click", () => {
+        if (mediaSource) {
+          log("MediaSource already created. Refresh to restart.", "warn");
+          return;
+        }
+
+        log("Creating new MediaSource object...", "info");
+
+        // 1. Create the MediaSource instance
+        mediaSource = new MediaSource();
+
+        // 2. Create a URL pointing to this MediaSource (blob:...)
+        objectUrl = URL.createObjectURL(mediaSource);
+        log(`Created Object URL: ${objectUrl}`, "info");
+
+        // 3. Attach to video element
+        video.src = objectUrl;
+        log("Attached Object URL to video.src", "success");
+
+        // 4. Listen for 'sourceopen'
+        // The MediaSource isn't ready immediately. We must wait for this event.
+        mediaSource.addEventListener("sourceopen", onSourceOpen);
+        mediaSource.addEventListener("sourceended", () =>
+          log("Event: sourceended", "event")
+        );
+        mediaSource.addEventListener("sourceclose", () =>
+          log("Event: sourceclose", "event")
+        );
+
+        // UI Updates
+        document.getElementById("step1-box").classList.remove("step-active");
+        document.getElementById("step1-box").classList.add("opacity-50");
+        document.getElementById("btn-init").disabled = true;
+        document.getElementById("video-placeholder").style.display = "none";
+      });
+
+      function onSourceOpen() {
+        log(
+          "Event: 'sourceopen' fired! The MediaSource is ready to accept buffers.",
+          "event"
+        );
+        log("ReadyState: " + mediaSource.readyState, "info");
+
+        // Enable Step 2
+        document.getElementById("step2-box").classList.remove("opacity-50");
+        document.getElementById("step2-box").classList.add("step-active");
+        document.getElementById("btn-add-sb").disabled = false;
+      }
+
+      // --- 4. Step 2: Add SourceBuffer ---
+      document.getElementById("btn-add-sb").addEventListener("click", () => {
+        const mimeType = document.getElementById("mime-input").value;
+
+        try {
+          // Check if browser supports this MIME type
+          if (!MediaSource.isTypeSupported(mimeType)) {
+            log(
+              `Error: Browser does not support MIME type: ${mimeType}`,
+              "error"
+            );
+            return;
+          }
+
+          log(`Adding SourceBuffer for: ${mimeType}`, "info");
+
+          // create sourceBuffer
+          sourceBuffer = mediaSource.addSourceBuffer(mimeType);
+
+          // Add listeners to the SourceBuffer (Crucial for flow control)
+          sourceBuffer.addEventListener("updateend", () => {
+            log("SourceBuffer updateend (Append complete)", "event");
+            renderBufferVisuals(); // Update visuals immediately after append
+          });
+
+          sourceBuffer.addEventListener("error", (e) => {
+            log("SourceBuffer Error: " + e, "error");
+          });
+
+          log("SourceBuffer created successfully.", "success");
+
+          // Enable Step 3
+          document.getElementById("step2-box").classList.remove("step-active");
+          document.getElementById("step2-box").classList.add("opacity-50");
+          document.getElementById("step3-box").classList.remove("opacity-50");
+          document.getElementById("step3-box").classList.add("step-active");
+          document.getElementById("btn-add-sb").disabled = true;
+          document.getElementById("file-input").disabled = false;
+          document.getElementById("btn-simulate").disabled = false;
+        } catch (e) {
+          log("Exception: " + e.message, "error");
+        }
+      });
+
+      // --- 5. Step 3A: Simulate Append ---
+      document.getElementById("btn-simulate").addEventListener("click", () => {
+        if (!sourceBuffer || sourceBuffer.updating) return;
+
+        log("--- SIMULATION MODE START ---", "warn");
+        log(
+          "Note: This will not play video because we are appending fake zeros.",
+          "info"
+        );
+        log("Fetching 'virtual' segment...", "info");
+
+        setTimeout(() => {
+          log("Data 'received'. Converting to ArrayBuffer...", "info");
+          // Create a fake buffer (1MB of zeros)
+          // This will likely trigger a decode error if played, but proves the append pipeline works
+          const fakeData = new Uint8Array(1024 * 1024);
+
+          try {
+            log("Calling sourceBuffer.appendBuffer(data)...", "event");
+            sourceBuffer.appendBuffer(fakeData);
+          } catch (e) {
+            log(
+              "Append Error (Expected in simulation if format is wrong): " +
+                e.message,
+              "error"
+            );
+          }
+        }, 500);
+      });
+
+      // --- 6. Step 3B: Real File Append ---
+      document
+        .getElementById("file-input")
+        .addEventListener("change", async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+
+          if (!sourceBuffer) {
+            log("SourceBuffer not ready!", "error");
+            return;
+          }
+
+          if (sourceBuffer.updating) {
+            log("SourceBuffer is busy! Wait for 'updateend'.", "warn");
+            return;
+          }
+
+          log(
+            `Reading file: ${file.name} (${(file.size / 1024 / 1024).toFixed(
+              2
+            )} MB)`,
+            "info"
+          );
+
+          const reader = new FileReader();
+
+          reader.onload = function (e) {
+            console.log("New reader load: New chunk");
+            log(
+              "File read into memory (ArrayBuffer). Appending to SourceBuffer...",
+              "info"
+            );
+            try {
+              const chunk = e.target.result;
+              sourceBuffer.appendBuffer(chunk);
+            } catch (err) {
+              log("Error appending buffer: " + err.message, "error");
+            }
+          };
+
+          reader.onerror = function () {
+            log("Error reading file", "error");
+          };
+
+          reader.readAsArrayBuffer(file);
+        });
+
+      // --- 7. Visualizing the Buffer (Enhanced) ---
+
+      function renderBufferVisuals() {
+        if (!sourceBuffer) return;
+
+        // --- A. Determine Duration ---
+        // In MSE, video.duration can be Infinity. We need a concrete number for the width %.
+        let duration = video.duration;
+
+        if (!Number.isFinite(duration) || isNaN(duration)) {
+          // Fallback: If Infinity, check MediaSource duration or calculate from buffers
+          if (mediaSource.duration && Number.isFinite(mediaSource.duration)) {
+            duration = mediaSource.duration;
+          } else if (sourceBuffer.buffered.length > 0) {
+            // If still unknown, use the end of the last buffer as the "100%" mark
+            duration = sourceBuffer.buffered.end(
+              sourceBuffer.buffered.length - 1
+            );
+            // Add a little padding so the bar isn't jammed against the right
+            if (duration < 30) duration = 30; // Min scale
+          } else {
+            duration = 10; // Default startup scale
+          }
+        }
+
+        // Update Text
+        document.getElementById("video-duration").innerText =
+          duration.toFixed(1) + "s";
+        currentTimeDisplay.innerText = video.currentTime.toFixed(1) + "s";
+
+        // --- B. Draw Buffers ---
+        bufferTrack.innerHTML = ""; // Clear old frames
+        const ranges = sourceBuffer.buffered;
+
+        if (ranges.length === 0) {
+          bufferTrack.innerHTML =
+            '<div class="absolute inset-0 flex items-center justify-center text-xs text-gray-600">Buffer Empty</div>';
+        } else {
+          for (let i = 0; i < ranges.length; i++) {
+            const start = ranges.start(i);
+            const end = ranges.end(i);
+
+            const leftPercent = (start / duration) * 100;
+            const widthPercent = ((end - start) / duration) * 100;
+
+            const chunkEl = document.createElement("div");
+            // Added min-width so tiny buffers are still visible
+            chunkEl.className =
+              "absolute top-0 bottom-0 bg-green-500 opacity-75 border-r border-green-300";
+            chunkEl.style.left = `${leftPercent}%`;
+            chunkEl.style.width = `${Math.max(widthPercent, 0.5)}%`;
+            chunkEl.title = `Buffered: ${start.toFixed(1)}s - ${end.toFixed(
+              1
+            )}s`;
+
+            bufferTrack.appendChild(chunkEl);
+          }
+        }
+
+        // --- C. Draw Playhead (Red Line) ---
+        if (duration > 0) {
+          const current = video.currentTime;
+          const playPercent = (current / duration) * 100;
+
+          const playhead = document.createElement("div");
+          playhead.className =
+            "absolute top-0 bottom-0 w-0.5 bg-red-500 z-10 shadow-[0_0_8px_rgba(239,68,68,0.8)] transition-all duration-75";
+          playhead.style.left = `${playPercent}%`;
+
+          bufferTrack.appendChild(playhead);
+        }
+      }
+
+      // --- Video Event Listeners for Debugging & Visuals ---
+
+      video.addEventListener("playing", () =>
+        log("Video Event: playing", "success")
+      );
+      video.addEventListener("pause", () => log("Video Event: pause", "info"));
+      video.addEventListener("waiting", () =>
+        log("Video Event: waiting (buffering...)", "warn")
+      );
+      video.addEventListener("error", (e) =>
+        log(
+          `Video Error: ${video.error ? video.error.message : "Unknown"}`,
+          "error"
+        )
+      );
+
+      // CRITICAL FIX: Update visuals constantly during playback
+      video.addEventListener("timeupdate", renderBufferVisuals);
+      video.addEventListener("durationchange", renderBufferVisuals);
+    </script>
+  </body>
+</html>

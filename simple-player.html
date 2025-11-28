@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <body>
+    <h1>Custom MSE</h1>
+
+    <div>
+      <h2>Select a video</h2>
+      <label for="file-input-1">Choose a video file 1</label>
+      <input type="file" id="file-input-1" accept=".mp4" />
+    </div>
+
+    <div>
+      <h2>Controls</h2>
+      <button id="btn-play">Play</button>
+    </div>
+
+    <div>
+      <h2>Player</h2>
+      <video id="video" controls autoplay width="640" height="360"></video>
+    </div>
+  </body>
+  <div id="debug">
+    Current time:
+    <span id="current-time-text"></span>
+  </div>
+  <script>
+    console.log("javascript started");
+    const fileInput1 = document.getElementById("file-input-1");
+    const btnPlay = document.getElementById("btn-play");
+    const video = document.getElementById("video");
+    const currentTimeText = document.getElementById("current-time-text");
+
+    let files = [];
+    let sourceBuffer = null;
+    let mediaSource = null;
+    let objectUrl = null;
+    let videoDuration = 11;
+
+    let first = null;
+    let second = null;
+
+    let buffering = true;
+
+    fileInput1.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      console.log("loaded file 1");
+      files.push(file);
+    });
+
+    const initMediaSource = (next) => {
+      mediaSource = new MediaSource();
+      objectUrl = URL.createObjectURL(mediaSource);
+      video.src = objectUrl;
+
+      mediaSource.addEventListener("sourceopen", () => {
+        console.log("MediaSource opened");
+
+        // ANSWER: You can set the total duration manually here!
+        // This allows the native controls to show the full timeline immediately,
+        // even before all data is appended.
+        // mediaSource.duration = 60; // Example: Set to 60 seconds
+
+        mediaSource.duration = videoDuration;
+
+        next();
+      });
+
+      mediaSource.addEventListener("sourceended", () => {
+        console.log("MediaSource ended");
+      });
+
+      mediaSource.addEventListener("sourceclose", () => {
+        console.log("MediaSource closed");
+      });
+    };
+
+    const addSourceBuffer = () => {
+      const mimeType = 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"';
+      sourceBuffer = mediaSource.addSourceBuffer(mimeType);
+
+      sourceBuffer.addEventListener("updateend", () => {
+        console.log("source buffer updated");
+        if (buffering) {
+          // console.log("appending second part");
+          // sourceBuffer.appendBuffer(second);
+          // buffering = false;
+        } else if (mediaSource.readyState === "open") {
+          mediaSource.endOfStream();
+        }
+      });
+    };
+
+    btnPlay.addEventListener("click", () => {
+      const reader = new FileReader();
+
+      reader.onload = function (e) {
+        const chunk = e.target.result;
+        console.log("Chunk loaded");
+        console.log(chunk);
+        const totalBytes = chunk.byteLength;
+        const half = Math.floor(totalBytes / 2);
+        first = chunk.slice(0, half);
+        second = chunk.slice(half);
+
+        console.log("first");
+        console.log(first);
+        console.log("second");
+        console.log(second);
+
+        sourceBuffer.appendBuffer(first);
+
+        // wait for 3 senconds the add second to buffer
+        // console.log("waiting for 3 seconds");
+        // setTimeout(() => {
+        //   console.log("3 seconds passed");
+        //   sourceBuffer.appendBuffer(second);
+        //   buffering = false;
+        // }, 3000);
+      };
+
+      initMediaSource(addSourceBuffer);
+
+      console.log("before video plays");
+      console.log(files[0]);
+      reader.readAsArrayBuffer(files[0]);
+    });
+
+    video.addEventListener("waiting", () => {
+      console.log("video waiting");
+      // I could append to the buffer here, but there is a slight delay since the video is waiting for more data
+      // sourceBuffer.appendBuffer(second);
+    });
+
+    video.addEventListener("seeking", () => {
+      const seekTime = video.currentTime;
+      console.log(`User seeking to ${seekTime}`);
+
+      // Check if the seek time is inside a buffered range
+      let isBuffered = false;
+      for (let i = 0; i < video.buffered.length; i++) {
+        if (
+          seekTime >= video.buffered.start(i) &&
+          seekTime < video.buffered.end(i)
+        ) {
+          isBuffered = true;
+          break;
+        }
+        // else if (seekTime < video.buffered.start(i)) {
+        //   isBuffered = false;
+        //   break;
+        // }
+      }
+
+      if (!isBuffered) {
+        console.log("Seek point not buffered. Loading data...");
+
+        // In a real scenario, you'd fetch the specific segment for this time.
+        // For this demo, we'll just append the pending 'second' chunk.
+        if (
+          buffering &&
+          !sourceBuffer.updating &&
+          seekTime >= videoDuration / 2
+        ) {
+          console.log("Appending second part due to seek");
+
+          sourceBuffer.addEventListener("updateend", function onAppendEnded() {
+            sourceBuffer.removeEventListener("updateend", onAppendEnded);
+            console.log("Append ended, removing first half");
+            sourceBuffer.remove(0, videoDuration / 2);
+            // buffering = false;
+          });
+
+          sourceBuffer.appendBuffer(second);
+        } else if (
+          buffering &&
+          !sourceBuffer.updating &&
+          seekTime < videoDuration / 2
+        ) {
+          console.log("Appending first part due to seek");
+          sourceBuffer.appendBuffer(first);
+          // buffering = false;
+
+          // Remove the second part from the buffer
+          sourceBuffer.addEventListener("updateend", function onRemoveEnded() {
+            sourceBuffer.removeEventListener("updateend", onRemoveEnded);
+            console.log("Remove ended");
+            sourceBuffer.remove(videoDuration / 2, videoDuration);
+          });
+        }
+      }
+    });
+
+    // video.addEventListener("timeupdate", () => {
+    //     currentTimeText.textContent = video.currentTime.toFixed(2);
+    //   if (video.currentTime >= 2 && buffering) {
+    //     sourceBuffer.appendBuffer(second);
+    //   }
+    // });
+
+    // let lastCleanup = 0;
+
+    // video.addEventListener("timeupdate", () => {
+    //   currentTimeText.textContent = video.currentTime.toFixed(2);
+
+    //   // Memory Management: Remove old buffer data to save memory
+    //   // We keep a safety buffer of 10 seconds behind the current time
+    //   const bufferBehind = 10;
+    //   const removeEnd = video.currentTime - bufferBehind;
+
+    //   if (removeEnd > 0 && !sourceBuffer.updating) {
+    //     // Only try to remove if we haven't done it recently (e.g., within last 5 seconds)
+    //     // to avoid spamming the remove operation.
+    //     if (video.currentTime - lastCleanup > 5) {
+    //       console.log(
+    //         `Garbage Collecting: Removing buffer from 0 to ${removeEnd}`
+    //       );
+    //       sourceBuffer.remove(0, removeEnd);
+    //       lastCleanup = video.currentTime;
+    //     }
+    //   }
+    // });
+
+    video.addEventListener("ended", () => {
+      console.log("video ended");
+    });
+  </script>
+</html>
